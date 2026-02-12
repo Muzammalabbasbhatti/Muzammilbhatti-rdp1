@@ -1,0 +1,41 @@
+name: Windows RDP via Tailscale
+
+on: [workflow_dispatch]  # Manual trigger only
+
+permissions: write-all
+
+jobs:
+  rdp:
+    runs-on: windows-latest
+    timeout-minutes: 360  # ~6 hours max
+
+    steps:
+      - name: Enable RDP & create admin user
+        run: |
+          net user runneradmin muzammalabbas@123 /add /y
+          net localgroup administrators runneradmin /add
+          reg add "HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Terminal Server" /v fDenyTSConnections /t REG_DWORD /d 0 /f
+          netsh advfirewall firewall set rule group="remote desktop" new enable=yes
+          Write-Output "RDP enabled with user: runneradmin / password: muzammalabbas@123"
+
+      - name: Setup Tailscale
+        uses: tailscale/github-action@v4
+        with:
+          authkey: ${{ secrets.TS_AUTHKEY }}
+          # Optional: add tags
+          # tags: tag:github-rdp
+          # If you want to advertise as exit node (not needed for RDP):
+          # advertise-exit-node: true
+
+      - name: Wait & show Tailscale status (check logs)
+        run: |
+          tailscale status
+          tailscale ip -4
+          Write-Output "Tailscale connected! Check your Tailscale admin console for the machine name/IP."
+          Write-Output "Wait 1-2 minutes, then connect via RDP using the Tailscale IP or MagicDNS name."
+
+      # Keep alive until timeout (optional: add sleep loop if you want)
+      - name: Keep session alive
+        run: |
+          Write-Output "RDP session ready. Workflow will run up to 6 hours."
+          Start-Sleep -Seconds 21600  # 6 hours
